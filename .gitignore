@@ -1,0 +1,21 @@
+
+# Private uploaded files
+uploads/*
+!uploads/.gitkeep
+
+# Private backup files
+backups/*
+!backups/.gitkeep
+
+# Database credentials
+.env
+config/database.php
+
+# Temporary files
+*.log
+*.tmp
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
