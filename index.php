@@ -2,77 +2,84 @@
 <?php
 session_start();
 
-if (!isset($_SESSION["user_id"])) {
+require_once __DIR__ . "/config/database.php";
+
+if (!isset($_SESSION['user_id'])) {
     header("Location: login.php");
     exit;
 }
 
-require_once "config/database.php";
+$user_id = (int) $_SESSION['user_id'];
+$userName = $_SESSION['name'] ?? 'User';
 
-function e($value) {
-    return htmlspecialchars((string)$value, ENT_QUOTES, "UTF-8");
-}
-
-$userId = (int)$_SESSION["user_id"];
-$userName = $_SESSION["name"] ?? "User";
-
-// Total uploaded files
-$stmt = $conn->prepare(
+// Count uploaded files
+$fileQuery = $conn->prepare(
     "SELECT COUNT(*) AS total FROM files WHERE user_id = ?"
 );
-$stmt->bind_param("i", $userId);
-$stmt->execute();
-$totalFiles = $stmt->get_result()->fetch_assoc()["total"];
-$stmt->close();
+$fileQuery->bind_param("i", $user_id);
+$fileQuery->execute();
+$totalFiles = $fileQuery->get_result()->fetch_assoc()['total'];
+$fileQuery->close();
 
-// Total backups
-$stmt = $conn->prepare(
+// Count backups
+$backupQuery = $conn->prepare(
     "SELECT COUNT(*) AS total
      FROM backups b
      INNER JOIN files f ON b.file_id = f.id
      WHERE f.user_id = ?"
 );
-$stmt->bind_param("i", $userId);
-$stmt->execute();
-$totalBackups = $stmt->get_result()->fetch_assoc()["total"];
-$stmt->close();
+$backupQuery->bind_param("i", $user_id);
+$backupQuery->execute();
+$totalBackups = $backupQuery->get_result()->fetch_assoc()['total'];
+$backupQuery->close();
 
-// Total recovery activities
-$stmt = $conn->prepare(
-    "SELECT COUNT(*) AS total
-     FROM recovery_logs
-     WHERE user_id = ?"
-);
-$stmt->bind_param("i", $userId);
-$stmt->execute();
-$totalRecoveries = $stmt->get_result()->fetch_assoc()["total"];
-$stmt->close();
+// Count recovery records
+$totalRecoveries = 0;
+
+try {
+    $recoveryQuery = $conn->prepare(
+        "SELECT COUNT(*) AS total
+         FROM recovery_logs
+         WHERE user_id = ?"
+    );
+
+    $recoveryQuery->bind_param("i", $user_id);
+    $recoveryQuery->execute();
+
+    $totalRecoveries =
+        $recoveryQuery->get_result()->fetch_assoc()['total'];
+
+    $recoveryQuery->close();
+
+} catch (Throwable $e) {
+    $totalRecoveries = 0;
+}
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Cloud File Backup and Recovery System</title>
+<title>Cloud Backup Dashboard</title>
 
 <style>
 * {
-    margin: 0;
-    padding: 0;
     box-sizing: border-box;
 }
 
 body {
+    margin: 0;
     font-family: Arial, sans-serif;
-    background: #f1f5f9;
-    color: #1e293b;
+    background: #f3f6fb;
+    color: #24324a;
 }
 
 .header {
-    background: #0f172a;
+    background: #243b64;
     color: white;
-    padding: 22px 35px;
+    padding: 20px 35px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -81,39 +88,38 @@ body {
 }
 
 .header h2 {
-    font-size: 22px;
+    margin: 0;
 }
 
 .logout {
-    background: #ef4444;
+    background: #e74c3c;
     color: white;
+    padding: 10px 18px;
     text-decoration: none;
-    padding: 11px 18px;
-    border-radius: 7px;
+    border-radius: 6px;
 }
 
 .container {
-    max-width: 1150px;
-    margin: 35px auto;
+    max-width: 1200px;
+    margin: 30px auto;
     padding: 0 20px;
 }
 
 .welcome {
-    margin-bottom: 28px;
+    margin-bottom: 25px;
 }
 
 .welcome h1 {
-    font-size: 28px;
-    margin-bottom: 9px;
+    margin-bottom: 8px;
 }
 
 .welcome p {
-    color: #64748b;
+    color: #718096;
 }
 
 .stats {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 20px;
     margin-bottom: 35px;
 }
@@ -122,81 +128,82 @@ body {
     background: white;
     padding: 25px;
     border-radius: 12px;
-    box-shadow: 0 3px 12px #0000000d;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.05);
 }
 
 .stat-card h3 {
-    color: #64748b;
+    color: #718096;
     font-size: 15px;
-    margin-bottom: 15px;
+    margin-top: 0;
 }
 
-.stat-card h1 {
-    font-size: 32px;
-    color: #2563eb;
+.stat-card .number {
+    font-size: 30px;
+    font-weight: bold;
+    color: #243b64;
 }
 
 .section-title {
-    margin-bottom: 18px;
-    font-size: 21px;
+    margin-bottom: 20px;
 }
 
-.menu {
+.features {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 20px;
 }
 
-.menu-card {
+.feature-card {
     background: white;
     padding: 25px;
     border-radius: 12px;
-    box-shadow: 0 3px 12px #0000000d;
-    text-decoration: none;
-    color: #1e293b;
+    box-shadow: 0 3px 12px rgba(0,0,0,0.05);
     transition: 0.2s;
 }
 
-.menu-card:hover {
+.feature-card:hover {
     transform: translateY(-4px);
-    box-shadow: 0 7px 18px #00000018;
 }
 
-.menu-card .symbol {
-    font-size: 30px;
-    margin-bottom: 15px;
+.feature-card h3 {
+    margin-top: 0;
+    color: #243b64;
 }
 
-.menu-card h3 {
-    margin-bottom: 9px;
-}
-
-.menu-card p {
-    color: #64748b;
-    font-size: 14px;
+.feature-card p {
+    color: #718096;
     line-height: 1.5;
+    min-height: 45px;
+}
+
+.btn {
+    display: inline-block;
+    background: #3978d4;
+    color: white;
+    text-decoration: none;
+    padding: 10px 16px;
+    border-radius: 6px;
+    margin-top: 10px;
+}
+
+.btn:hover {
+    background: #245db0;
 }
 
 .footer {
     text-align: center;
     padding: 30px;
-    color: #64748b;
-    font-size: 13px;
+    color: #8791a2;
+    margin-top: 30px;
 }
 
-@media(max-width: 750px) {
-    .stats, .menu {
-        grid-template-columns: repeat(2, 1fr);
-    }
-}
-
-@media(max-width: 500px) {
-    .stats, .menu {
-        grid-template-columns: 1fr;
-    }
-
+@media(max-width: 600px) {
     .header {
-        padding: 20px;
+        padding: 18px;
+    }
+
+    .container {
+        margin-top: 20px;
     }
 }
 </style>
@@ -204,86 +211,122 @@ body {
 
 <body>
 
-<header class="header">
-    <h2>☁ Cloud Backup System</h2>
-    <a class="logout" href="logout.php">Logout</a>
-</header>
+<div class="header">
+    <h2>Cloud Backup System</h2>
 
-<main class="container">
+    <a href="logout.php" class="logout">Logout</a>
+</div>
 
-    <section class="welcome">
-        <h1>Welcome, <?= e($userName) ?>!</h1>
-        <p>Manage your files, backups and recovery activities from one place.</p>
-    </section>
+<div class="container">
 
-    <section class="stats">
+    <div class="welcome">
+        <h1>
+            Welcome, <?= htmlspecialchars($userName) ?>!
+        </h1>
+
+        <p>
+            Manage your files, backups and recovery activities
+            from your dashboard.
+        </p>
+    </div>
+
+    <div class="stats">
 
         <div class="stat-card">
             <h3>Total Uploaded Files</h3>
-            <h1><?= (int)$totalFiles ?></h1>
+            <div class="number"><?= (int)$totalFiles ?></div>
         </div>
 
         <div class="stat-card">
             <h3>Total Backups</h3>
-            <h1><?= (int)$totalBackups ?></h1>
+            <div class="number"><?= (int)$totalBackups ?></div>
         </div>
 
         <div class="stat-card">
-            <h3>Recovery Activities</h3>
-            <h1><?= (int)$totalRecoveries ?></h1>
+            <h3>Total Recoveries</h3>
+            <div class="number"><?= (int)$totalRecoveries ?></div>
         </div>
 
-    </section>
+    </div>
 
-    <h2 class="section-title">File Management</h2>
+    <h2 class="section-title">Project Features</h2>
 
-    <section class="menu">
+    <div class="features">
 
-        <a class="menu-card" href="user/upload.php">
-            <div class="symbol">📤</div>
-            <h3>Upload Files</h3>
-            <p>Upload and store your files securely.</p>
-        </a>
+        <div class="feature-card">
+            <h3>File Upload</h3>
+            <p>Upload your files securely into the backup system.</p>
+            <a href="user/upload.php" class="btn">Upload File</a>
+        </div>
 
-        <a class="menu-card" href="user/files.php">
-            <div class="symbol">📁</div>
+        <div class="feature-card">
             <h3>My Files</h3>
             <p>View, download and manage your uploaded files.</p>
-        </a>
+            <a href="user/files.php" class="btn">View Files</a>
+        </div>
 
-        <a class="menu-card" href="user/create_backup.php">
-            <div class="symbol">💾</div>
+        <div class="feature-card">
             <h3>Create Backup</h3>
-            <p>Create backup copies of your uploaded files.</p>
-        </a>
+            <p>Create a backup copy of your uploaded files.</p>
+            <a href="user/create_backup.php" class="btn">Create Backup</a>
+        </div>
 
-        <a class="menu-card" href="user/backups.php">
-            <div class="symbol">🗂️</div>
+        <div class="feature-card">
             <h3>My Backups</h3>
-            <p>View your saved backup records.</p>
-        </a>
+            <p>View your available backup records.</p>
+            <a href="user/backups.php" class="btn">View Backups</a>
+        </div>
 
-        <a class="menu-card" href="user/recovery.php">
-            <div class="symbol">📋</div>
+        <div class="feature-card">
             <h3>Recovery History</h3>
-            <p>View your previous recovery activities.</p>
-        </a>
+            <p>View your previous file recovery activities.</p>
+            <a href="user/recovery.php" class="btn">View Recovery</a>
+        </div>
 
-        <a class="menu-card" href="user/restore_backup.php">
-            <div class="symbol">♻️</div>
+        <div class="feature-card">
             <h3>Restore Backup</h3>
-            <p>Restore your files from previously created backups.</p>
-        </a>
+            <p>Restore files from your existing backup copies.</p>
+            <a href="user/restore_backup.php" class="btn">Restore File</a>
+        </div>
 
-    </section>
+        <div class="feature-card">
+            <h3>Backup Verification Report</h3>
+            <p>View backup information and verification records.</p>
+            <a href="admin/backup_report.php" class="btn">View Report</a>
+        </div>
 
-</main>
+        <div class="feature-card">
+            <h3>Download PDF Report</h3>
+            <p>Generate and download your backup report as a PDF.</p>
+            <a href="admin/download_report.php" class="btn">Download PDF</a>
+        </div>
 
-<footer class="footer">
+        <div class="feature-card">
+            <h3>Backup History Chart</h3>
+            <p>View your daily backup activity for the last seven days.</p>
+            <a href="user/backup_chart.php" class="btn">View Backup Chart</a>
+        </div>
+
+        <!-- NEW FEATURE: BACKUP INTEGRITY VERIFICATION -->
+
+        <div class="feature-card">
+            <h3>Backup Integrity Verification</h3>
+            <p>
+                Verify backup file integrity using SHA-256
+                hash comparison.
+            </p>
+            <a href="user/verify_backup.php" class="btn">
+                Verify Backup
+            </a>
+        </div>
+
+    </div>
+
+</div>
+
+<div class="footer">
     Cloud File Backup and Recovery System
-    <br>
-    Secure File Storage and Management
-</footer>
+</div>
 
 </body>
 </html>
