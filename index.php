@@ -12,16 +12,16 @@ if (!isset($_SESSION['user_id'])) {
 $user_id = (int) $_SESSION['user_id'];
 $userName = $_SESSION['name'] ?? 'User';
 
-// Count uploaded files
+// Total uploaded files
 $fileQuery = $conn->prepare(
     "SELECT COUNT(*) AS total FROM files WHERE user_id = ?"
 );
 $fileQuery->bind_param("i", $user_id);
 $fileQuery->execute();
-$totalFiles = $fileQuery->get_result()->fetch_assoc()['total'];
+$totalFiles = (int)$fileQuery->get_result()->fetch_assoc()['total'];
 $fileQuery->close();
 
-// Count backups
+// Total backups
 $backupQuery = $conn->prepare(
     "SELECT COUNT(*) AS total
      FROM backups b
@@ -30,10 +30,10 @@ $backupQuery = $conn->prepare(
 );
 $backupQuery->bind_param("i", $user_id);
 $backupQuery->execute();
-$totalBackups = $backupQuery->get_result()->fetch_assoc()['total'];
+$totalBackups = (int)$backupQuery->get_result()->fetch_assoc()['total'];
 $backupQuery->close();
 
-// Count recovery records
+// Total recoveries
 $totalRecoveries = 0;
 
 try {
@@ -46,63 +46,167 @@ try {
     $recoveryQuery->bind_param("i", $user_id);
     $recoveryQuery->execute();
 
-    $totalRecoveries =
-        $recoveryQuery->get_result()->fetch_assoc()['total'];
+    $totalRecoveries = (int)$recoveryQuery
+        ->get_result()->fetch_assoc()['total'];
 
     $recoveryQuery->close();
 
 } catch (Throwable $e) {
     $totalRecoveries = 0;
 }
+
+// Storage used
+$storageQuery = $conn->prepare(
+    "SELECT COALESCE(SUM(file_size), 0) AS total
+     FROM files WHERE user_id = ?"
+);
+
+$storageQuery->bind_param("i", $user_id);
+$storageQuery->execute();
+
+$totalStorage = (int)$storageQuery
+    ->get_result()->fetch_assoc()['total'];
+
+$storageQuery->close();
+
+if ($totalStorage >= 1048576) {
+    $storageDisplay = number_format($totalStorage / 1048576, 2) . " MB";
+} elseif ($totalStorage >= 1024) {
+    $storageDisplay = number_format($totalStorage / 1024, 2) . " KB";
+} else {
+    $storageDisplay = $totalStorage . " Bytes";
+}
+
+// Recent files
+$recentQuery = $conn->prepare(
+    "SELECT original_name, file_size, uploaded_at
+     FROM files
+     WHERE user_id = ?
+     ORDER BY uploaded_at DESC
+     LIMIT 5"
+);
+
+$recentQuery->bind_param("i", $user_id);
+$recentQuery->execute();
+
+$recentFiles = $recentQuery->get_result();
 ?>
 
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Cloud Backup Dashboard</title>
+<title>Cloud File Backup Dashboard</title>
 
 <style>
+
 * {
+    margin: 0;
+    padding: 0;
     box-sizing: border-box;
 }
 
 body {
-    margin: 0;
     font-family: Arial, sans-serif;
-    background: #f3f6fb;
-    color: #24324a;
+    background: #f3f6fc;
+    color: #1e293b;
 }
 
-.header {
-    background: #243b64;
+.layout {
+    display: flex;
+    min-height: 100vh;
+}
+
+/* SIDEBAR */
+
+.sidebar {
+    width: 245px;
+    background: linear-gradient(180deg, #102c58, #071a39);
     color: white;
-    padding: 20px 35px;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    overflow-y: auto;
+}
+
+.logo {
+    padding: 25px 18px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    border-bottom: 1px solid rgba(255,255,255,.12);
+}
+
+.logo-icon {
+    font-size: 30px;
+}
+
+.logo h2 {
+    font-size: 16px;
+    line-height: 1.4;
+}
+
+.menu {
+    padding: 18px 10px;
+}
+
+.menu a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 15px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    text-decoration: none;
+    color: #dce7f8;
+    font-size: 14px;
+    transition: .2s;
+}
+
+.menu a:hover,
+.menu a.active {
+    background: #0877ed;
+    color: white;
+}
+
+.menu-icon {
+    width: 20px;
+    text-align: center;
+    font-size: 17px;
+}
+
+/* MAIN CONTENT */
+
+.main {
+    margin-left: 245px;
+    width: calc(100% - 245px);
+}
+
+.topbar {
+    background: white;
+    padding: 19px 30px;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 15px;
+    border-bottom: 1px solid #e6eaf0;
 }
 
-.header h2 {
-    margin: 0;
+.topbar h3 {
+    font-size: 18px;
 }
 
-.logout {
-    background: #e74c3c;
-    color: white;
-    padding: 10px 18px;
-    text-decoration: none;
-    border-radius: 6px;
+.profile {
+    font-size: 14px;
+    color: #334155;
 }
 
-.container {
-    max-width: 1200px;
-    margin: 30px auto;
-    padding: 0 20px;
+.content {
+    padding: 30px;
 }
 
 .welcome {
@@ -110,223 +214,462 @@ body {
 }
 
 .welcome h1 {
-    margin-bottom: 8px;
+    font-size: 27px;
+    margin-bottom: 9px;
 }
 
 .welcome p {
-    color: #718096;
+    color: #64748b;
+    font-size: 14px;
 }
+
+/* STATISTICS */
 
 .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 20px;
-    margin-bottom: 35px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-bottom: 30px;
 }
 
 .stat-card {
-    background: white;
-    padding: 25px;
-    border-radius: 12px;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.05);
+    padding: 23px;
+    border-radius: 11px;
+    color: white;
+    min-height: 125px;
+    box-shadow: 0 4px 10px rgba(0,0,0,.08);
+}
+
+.stat-card .icon {
+    font-size: 25px;
+    margin-bottom: 12px;
 }
 
 .stat-card h3 {
-    color: #718096;
-    font-size: 15px;
-    margin-top: 0;
+    font-size: 13px;
+    font-weight: normal;
+    margin-bottom: 9px;
 }
 
 .stat-card .number {
-    font-size: 30px;
+    font-size: 27px;
+    font-weight: bold;
+}
+
+.blue {
+    background: linear-gradient(135deg, #0878ed, #0755c7);
+}
+
+.green {
+    background: linear-gradient(135deg, #13ae79, #07865c);
+}
+
+.purple {
+    background: linear-gradient(135deg, #8065e8, #5943c5);
+}
+
+.orange {
+    background: linear-gradient(135deg, #ff9d23, #ed7410);
+}
+
+/* RECENT FILES */
+
+.panel {
+    background: white;
+    border-radius: 12px;
+    padding: 25px;
+    box-shadow: 0 3px 12px rgba(0,0,0,.04);
+    margin-bottom: 30px;
+}
+
+.panel h2 {
+    font-size: 19px;
+    margin-bottom: 8px;
+}
+
+.panel-subtitle {
+    color: #64748b;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 550px;
+}
+
+th {
+    background: #f0f4fa;
+    color: #334155;
+    font-size: 13px;
+    text-align: left;
+    padding: 14px;
+}
+
+td {
+    padding: 14px;
+    border-bottom: 1px solid #e8edf4;
+    font-size: 13px;
+}
+
+tr:hover td {
+    background: #f8faff;
+}
+
+.file-name {
     font-weight: bold;
     color: #243b64;
 }
 
-.section-title {
-    margin-bottom: 20px;
-}
-
-.features {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 20px;
-}
-
-.feature-card {
-    background: white;
-    padding: 25px;
-    border-radius: 12px;
-    box-shadow: 0 3px 12px rgba(0,0,0,0.05);
-    transition: 0.2s;
-}
-
-.feature-card:hover {
-    transform: translateY(-4px);
-}
-
-.feature-card h3 {
-    margin-top: 0;
-    color: #243b64;
-}
-
-.feature-card p {
+.empty {
+    text-align: center;
     color: #718096;
-    line-height: 1.5;
-    min-height: 45px;
+    padding: 30px;
 }
 
-.btn {
+.view-btn {
     display: inline-block;
-    background: #3978d4;
+    background: #0878ed;
     color: white;
+    padding: 10px 20px;
     text-decoration: none;
-    padding: 10px 16px;
     border-radius: 6px;
-    margin-top: 10px;
+    font-size: 13px;
+    margin-top: 18px;
 }
 
-.btn:hover {
-    background: #245db0;
+.view-btn:hover {
+    background: #0755c7;
 }
+
+/* FOOTER */
 
 .footer {
     text-align: center;
-    padding: 30px;
-    color: #8791a2;
-    margin-top: 30px;
+    padding: 25px;
+    color: #94a3b8;
+    font-size: 13px;
 }
 
-@media(max-width: 600px) {
-    .header {
+/* RESPONSIVE */
+
+@media(max-width: 1100px) {
+    .stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media(max-width: 700px) {
+
+    .sidebar {
+        width: 70px;
+    }
+
+    .logo {
+        justify-content: center;
+        padding: 20px 5px;
+    }
+
+    .logo h2,
+    .menu a span:last-child {
+        display: none;
+    }
+
+    .menu a {
+        justify-content: center;
+        padding: 14px 5px;
+    }
+
+    .main {
+        margin-left: 70px;
+        width: calc(100% - 70px);
+    }
+
+    .content {
         padding: 18px;
     }
 
-    .container {
-        margin-top: 20px;
+    .topbar {
+        padding: 16px;
+    }
+
+    .stats {
+        grid-template-columns: 1fr;
+    }
+
+    .welcome h1 {
+        font-size: 22px;
     }
 }
+
 </style>
+
 </head>
 
 <body>
 
-<div class="header">
-    <h2>Cloud Backup System</h2>
+<div class="layout">
 
-    <a href="logout.php" class="logout">Logout</a>
-</div>
+<!-- SIDEBAR -->
 
-<div class="container">
+<aside class="sidebar">
 
-    <div class="welcome">
-        <h1>
-            Welcome, <?= htmlspecialchars($userName) ?>!
-        </h1>
+    <div class="logo">
+        <div class="logo-icon">☁️</div>
 
-        <p>
-            Manage your files, backups and recovery activities
-            from your dashboard.
-        </p>
+        <h2>
+            Cloud File Backup<br>
+            and Recovery System
+        </h2>
     </div>
 
-    <div class="stats">
+    <nav class="menu">
 
-        <div class="stat-card">
-            <h3>Total Uploaded Files</h3>
-            <div class="number"><?= (int)$totalFiles ?></div>
+        <a href="index.php" class="active">
+            <span class="menu-icon">⌂</span>
+            <span>Dashboard</span>
+        </a>
+
+        <a href="user/upload.php">
+            <span class="menu-icon">⬆</span>
+            <span>Upload File</span>
+        </a>
+
+        <a href="user/files.php">
+            <span class="menu-icon">▤</span>
+            <span>My Files</span>
+        </a>
+
+        <a href="user/create_backup.php">
+            <span class="menu-icon">☁</span>
+            <span>Create Backup</span>
+        </a>
+
+        <a href="user/backups.php">
+            <span class="menu-icon">▣</span>
+            <span>My Backups</span>
+        </a>
+
+        <a href="user/restore_backup.php">
+            <span class="menu-icon">⟳</span>
+            <span>Restore Backup</span>
+        </a>
+
+        <a href="user/verify_backup.php">
+            <span class="menu-icon">✓</span>
+            <span>Verify Backup</span>
+        </a>
+
+        <a href="user/recovery.php">
+            <span class="menu-icon">◷</span>
+            <span>Recovery History</span>
+        </a>
+
+        <a href="user/backup_chart.php">
+            <span class="menu-icon">▥</span>
+            <span>Backup History Chart</span>
+        </a>
+
+        <a href="admin/backup_report.php">
+            <span class="menu-icon">▧</span>
+            <span>Reports</span>
+        </a>
+
+        <a href="admin/download_report.php">
+            <span class="menu-icon">↓</span>
+            <span>Download PDF</span>
+        </a>
+
+        <a href="logout.php">
+            <span class="menu-icon">⇥</span>
+            <span>Logout</span>
+        </a>
+
+    </nav>
+
+</aside>
+
+<!-- MAIN CONTENT -->
+
+<main class="main">
+
+    <header class="topbar">
+
+        <h3>Dashboard</h3>
+
+        <div class="profile">
+            👤 Welcome,
+            <?= htmlspecialchars($userName) ?> ▾
         </div>
 
-        <div class="stat-card">
-            <h3>Total Backups</h3>
-            <div class="number"><?= (int)$totalBackups ?></div>
-        </div>
+    </header>
 
-        <div class="stat-card">
-            <h3>Total Recoveries</h3>
-            <div class="number"><?= (int)$totalRecoveries ?></div>
-        </div>
+    <div class="content">
 
-    </div>
+        <!-- WELCOME -->
 
-    <h2 class="section-title">Project Features</h2>
+        <section class="welcome">
 
-    <div class="features">
+            <h1>Dashboard</h1>
 
-        <div class="feature-card">
-            <h3>File Upload</h3>
-            <p>Upload your files securely into the backup system.</p>
-            <a href="user/upload.php" class="btn">Upload File</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>My Files</h3>
-            <p>View, download and manage your uploaded files.</p>
-            <a href="user/files.php" class="btn">View Files</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Create Backup</h3>
-            <p>Create a backup copy of your uploaded files.</p>
-            <a href="user/create_backup.php" class="btn">Create Backup</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>My Backups</h3>
-            <p>View your available backup records.</p>
-            <a href="user/backups.php" class="btn">View Backups</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Recovery History</h3>
-            <p>View your previous file recovery activities.</p>
-            <a href="user/recovery.php" class="btn">View Recovery</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Restore Backup</h3>
-            <p>Restore files from your existing backup copies.</p>
-            <a href="user/restore_backup.php" class="btn">Restore File</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Backup Verification Report</h3>
-            <p>View backup information and verification records.</p>
-            <a href="admin/backup_report.php" class="btn">View Report</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Download PDF Report</h3>
-            <p>Generate and download your backup report as a PDF.</p>
-            <a href="admin/download_report.php" class="btn">Download PDF</a>
-        </div>
-
-        <div class="feature-card">
-            <h3>Backup History Chart</h3>
-            <p>View your daily backup activity for the last seven days.</p>
-            <a href="user/backup_chart.php" class="btn">View Backup Chart</a>
-        </div>
-
-        <!-- NEW FEATURE: BACKUP INTEGRITY VERIFICATION -->
-
-        <div class="feature-card">
-            <h3>Backup Integrity Verification</h3>
             <p>
-                Verify backup file integrity using SHA-256
-                hash comparison.
+                Your cloud storage at your fingertips!
             </p>
-            <a href="user/verify_backup.php" class="btn">
-                Verify Backup
+
+        </section>
+
+        <!-- STATISTICS -->
+
+        <section class="stats">
+
+            <div class="stat-card blue">
+
+                <div class="icon">📁</div>
+
+                <h3>Total Files</h3>
+
+                <div class="number">
+                    <?= $totalFiles ?>
+                </div>
+
+            </div>
+
+            <div class="stat-card green">
+
+                <div class="icon">☁️</div>
+
+                <h3>Total Backups</h3>
+
+                <div class="number">
+                    <?= $totalBackups ?>
+                </div>
+
+            </div>
+
+            <div class="stat-card purple">
+
+                <div class="icon">🛡️</div>
+
+                <h3>Total Recoveries</h3>
+
+                <div class="number">
+                    <?= $totalRecoveries ?>
+                </div>
+
+            </div>
+
+            <div class="stat-card orange">
+
+                <div class="icon">💾</div>
+
+                <h3>Storage Used</h3>
+
+                <div class="number" style="font-size:23px">
+                    <?= htmlspecialchars($storageDisplay) ?>
+                </div>
+
+            </div>
+
+        </section>
+
+        <!-- RECENT FILES -->
+
+        <section class="panel">
+
+            <h2>Recent Uploaded Files</h2>
+
+            <p class="panel-subtitle">
+                Your latest uploaded files
+            </p>
+
+            <div class="table-wrap">
+
+                <table>
+
+                    <thead>
+
+                        <tr>
+                            <th>#</th>
+                            <th>File Name</th>
+                            <th>Size</th>
+                            <th>Uploaded On</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                    <?php if ($recentFiles->num_rows > 0): ?>
+
+                        <?php $i = 1; ?>
+
+                        <?php while ($file = $recentFiles->fetch_assoc()): ?>
+
+                            <tr>
+
+                                <td><?= $i++ ?></td>
+
+                                <td class="file-name">
+                                    📄
+                                    <?= htmlspecialchars($file['original_name']) ?>
+                                </td>
+
+                                <td>
+                                    <?= number_format((int)$file['file_size'] / 1024, 2) ?> KB
+                                </td>
+
+                                <td>
+                                    <?= htmlspecialchars($file['uploaded_at']) ?>
+                                </td>
+
+                            </tr>
+
+                        <?php endwhile; ?>
+
+                    <?php else: ?>
+
+                        <tr>
+
+                            <td colspan="4" class="empty">
+                                No files uploaded yet.
+                            </td>
+
+                        </tr>
+
+                    <?php endif; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <a href="user/files.php" class="view-btn">
+                View All Files →
             </a>
-        </div>
+
+        </section>
 
     </div>
 
-</div>
+    <footer class="footer">
 
-<div class="footer">
-    Cloud File Backup and Recovery System
+        © 2026 Cloud File Backup and Recovery System
+
+    </footer>
+
+</main>
+
 </div>
 
 </body>
 </html>
+
+<?php
+$recentQuery->close();
+?>

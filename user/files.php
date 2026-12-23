@@ -4,13 +4,11 @@ session_start();
 
 require_once "../config/database.php";
 
-// Check login
 if (!isset($_SESSION["user_id"])) {
     header("Location: ../login.php");
     exit;
 }
 
-// Generate CSRF token
 if (empty($_SESSION["csrf_token"])) {
     $_SESSION["csrf_token"] = bin2hex(random_bytes(32));
 }
@@ -41,7 +39,6 @@ function formatSize($bytes) {
     return $bytes . " Bytes";
 }
 
-// Get user's files
 $stmt = $conn->prepare(
     "SELECT id, original_name, file_size, uploaded_at
      FROM files
@@ -56,6 +53,15 @@ $result = $stmt->get_result();
 
 $totalFiles = $result->num_rows;
 
+$totalStorage = 0;
+
+$files = [];
+
+while ($file = $result->fetch_assoc()) {
+    $totalStorage += (int)$file["file_size"];
+    $files[] = $file;
+}
+
 ?>
 
 <!DOCTYPE html>
@@ -65,8 +71,7 @@ $totalFiles = $result->num_rows;
 
 <meta charset="UTF-8">
 
-<meta name="viewport"
-content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 
 <title>My Files | Cloud Backup System</title>
 
@@ -84,18 +89,24 @@ body {
     color: #1e293b;
 }
 
-header {
-    background: #172554;
+.header {
+    background: linear-gradient(135deg, #172554, #2563eb);
     color: white;
-    padding: 22px 35px;
+    padding: 25px 40px;
 }
 
-header h2 {
-    font-size: 22px;
+.header h2 {
+    font-size: 25px;
+    margin-bottom: 6px;
+}
+
+.header p {
+    color: #dbeafe;
+    font-size: 14px;
 }
 
 .container {
-    max-width: 1200px;
+    max-width: 1250px;
     margin: auto;
     padding: 35px;
 }
@@ -106,6 +117,11 @@ header h2 {
     color: #2563eb;
     text-decoration: none;
     font-weight: bold;
+    font-size: 14px;
+}
+
+.back:hover {
+    text-decoration: underline;
 }
 
 .top {
@@ -114,16 +130,18 @@ header h2 {
     align-items: center;
     flex-wrap: wrap;
     gap: 20px;
-    margin-bottom: 25px;
+    margin-bottom: 30px;
 }
 
 .top h1 {
     font-size: 30px;
+    color: #172554;
     margin-bottom: 8px;
 }
 
 .top p {
     color: #64748b;
+    font-size: 14px;
 }
 
 .upload-btn {
@@ -132,34 +150,71 @@ header h2 {
     padding: 13px 20px;
     border-radius: 8px;
     text-decoration: none;
+    font-size: 14px;
+    font-weight: bold;
+    transition: 0.2s;
 }
 
-.summary {
+.upload-btn:hover {
+    background: #1d4ed8;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+    margin-bottom: 30px;
+}
+
+.stat-card {
     background: white;
-    padding: 22px;
-    border-radius: 12px;
-    margin-bottom: 25px;
-    box-shadow: 0 3px 12px rgba(0,0,0,.05);
+    padding: 25px;
+    border-radius: 13px;
+    box-shadow: 0 4px 15px rgba(15,23,42,0.05);
+    border-left: 5px solid #2563eb;
 }
 
-.summary h3 {
+.stat-card h3 {
     color: #64748b;
     font-size: 14px;
+    margin-bottom: 12px;
 }
 
-.summary p {
-    font-size: 27px;
+.stat-card p {
+    font-size: 28px;
     font-weight: bold;
-    color: #2563eb;
-    margin-top: 10px;
+    color: #172554;
+}
+
+.table-card {
+    background: white;
+    border-radius: 14px;
+    padding: 25px;
+    box-shadow: 0 4px 15px rgba(15,23,42,0.05);
+}
+
+.table-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 22px;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.table-heading h2 {
+    color: #172554;
+    font-size: 20px;
+}
+
+.table-heading span {
+    color: #64748b;
+    font-size: 13px;
 }
 
 .table-container {
-    background: white;
-    border-radius: 12px;
-    padding: 20px;
+    width: 100%;
     overflow-x: auto;
-    box-shadow: 0 3px 12px rgba(0,0,0,.05);
 }
 
 table {
@@ -169,19 +224,26 @@ table {
 }
 
 th {
-    background: #eaf0fb;
+    background: #eff6ff;
     color: #172554;
-    padding: 16px;
+    padding: 17px;
     text-align: left;
+    font-size: 13px;
 }
 
 td {
-    padding: 16px;
+    padding: 17px;
     border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
 }
 
-tr:hover {
+tbody tr:hover {
     background: #f8fafc;
+}
+
+.file-name {
+    font-weight: bold;
+    color: #334155;
 }
 
 .download-btn {
@@ -192,6 +254,12 @@ tr:hover {
     text-decoration: none;
     display: inline-block;
     margin-right: 5px;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.download-btn:hover {
+    background: #1d4ed8;
 }
 
 .delete-btn {
@@ -201,46 +269,80 @@ tr:hover {
     border: none;
     border-radius: 6px;
     cursor: pointer;
+    font-size: 12px;
+    font-weight: bold;
 }
 
-.empty {
-    text-align: center;
-    padding: 55px 20px;
-    background: white;
-    border-radius: 12px;
-}
-
-.empty h3 {
-    margin-bottom: 10px;
-}
-
-.empty a {
-    display: inline-block;
-    margin-top: 20px;
+.delete-btn:hover {
+    background: #dc2626;
 }
 
 .success {
     background: #dcfce7;
     color: #166534;
-    padding: 14px;
-    border-radius: 8px;
+    padding: 15px;
+    border-radius: 9px;
+    margin-bottom: 22px;
+    font-size: 14px;
+}
+
+.empty {
+    text-align: center;
+    padding: 65px 20px;
+    background: white;
+    border-radius: 14px;
+    box-shadow: 0 4px 15px rgba(15,23,42,0.05);
+}
+
+.empty-icon {
+    font-size: 55px;
     margin-bottom: 20px;
 }
 
-@media(max-width: 600px) {
+.empty h3 {
+    color: #172554;
+    margin-bottom: 10px;
+    font-size: 21px;
+}
+
+.empty p {
+    color: #64748b;
+    font-size: 14px;
+}
+
+.empty a {
+    display: inline-block;
+    margin-top: 25px;
+}
+
+.footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    margin-top: 35px;
+}
+
+@media(max-width: 700px) {
 
     .container {
-        padding: 18px;
+        padding: 20px;
     }
 
-    header {
-        padding: 18px;
+    .header {
+        padding: 22px;
     }
 
     .top h1 {
-        font-size: 24px;
+        font-size: 25px;
     }
 
+    .stats {
+        grid-template-columns: 1fr;
+    }
+
+    .table-card {
+        padding: 17px;
+    }
 }
 
 </style>
@@ -249,133 +351,186 @@ tr:hover {
 
 <body>
 
-<header>
-    <h2>☁ Cloud Backup System</h2>
-</header>
+<div class="header">
+
+    <h2>☁ Cloud File Backup System</h2>
+
+    <p>Secure File Management</p>
+
+</div>
 
 <div class="container">
 
-<a href="../index.php" class="back">
-    ← Back to Dashboard
-</a>
-
-<div class="top">
-
-    <div>
-        <h1>My Files</h1>
-        <p>Manage your uploaded files securely.</p>
-    </div>
-
-    <a href="upload.php" class="upload-btn">
-        + Upload New File
+    <a href="../index.php" class="back">
+        ← Back to Dashboard
     </a>
 
-</div>
+    <div class="top">
 
-<?php if (isset($_GET["deleted"])): ?>
+        <div>
+            <h1>My Files</h1>
 
-<div class="success">
-    File deleted successfully!
-</div>
+            <p>
+                View, download and manage your uploaded files.
+            </p>
+        </div>
 
-<?php endif; ?>
-
-<div class="summary">
-
-    <h3>Total Uploaded Files</h3>
-
-    <p><?php echo $totalFiles; ?></p>
-
-</div>
-
-<?php if ($totalFiles > 0): ?>
-
-<div class="table-container">
-
-<table>
-
-<thead>
-
-<tr>
-    <th>File Name</th>
-    <th>File Size</th>
-    <th>Upload Date</th>
-    <th>Actions</th>
-</tr>
-
-</thead>
-
-<tbody>
-
-<?php while ($file = $result->fetch_assoc()): ?>
-
-<tr>
-
-    <td>
-        📄 <?php echo e($file["original_name"]); ?>
-    </td>
-
-    <td>
-        <?php echo formatSize($file["file_size"]); ?>
-    </td>
-
-    <td>
-        <?php echo e($file["uploaded_at"]); ?>
-    </td>
-
-    <td>
-
-        <a class="download-btn"
-           href="download.php?id=<?php echo (int)$file["id"]; ?>">
-           Download
+        <a href="upload.php" class="upload-btn">
+            + Upload New File
         </a>
 
-        <form method="POST"
-              action="delete.php"
-              style="display:inline;"
-              onsubmit="return confirm('Are you sure you want to delete this file?');">
+    </div>
 
-            <input type="hidden"
-                   name="id"
-                   value="<?php echo (int)$file["id"]; ?>">
+    <?php if (isset($_GET["deleted"]) && $_GET["deleted"] === "1"): ?>
 
-            <input type="hidden"
-                   name="csrf_token"
-                   value="<?php echo e($_SESSION["csrf_token"]); ?>">
+        <div class="success">
+            ✓ File deleted successfully!
+        </div>
 
-            <button type="submit" class="delete-btn">
-                Delete
-            </button>
+    <?php endif; ?>
 
-        </form>
+    <div class="stats">
 
-    </td>
+        <div class="stat-card">
 
-</tr>
+            <h3>Total Uploaded Files</h3>
 
-<?php endwhile; ?>
+            <p><?php echo $totalFiles; ?></p>
 
-</tbody>
+        </div>
 
-</table>
+        <div class="stat-card">
 
-</div>
+            <h3>Total Storage Used</h3>
 
-<?php else: ?>
+            <p><?php echo e(formatSize($totalStorage)); ?></p>
 
-<div class="empty">
+        </div>
 
-    <h3>📂 No Files Found</h3>
+    </div>
 
-    <p>You haven't uploaded any files yet.</p>
+    <?php if ($totalFiles > 0): ?>
 
-    <a href="upload.php" class="upload-btn">
-        Upload Your First File
-    </a>
+        <div class="table-card">
 
-</div>
+            <div class="table-heading">
 
-<?php endif; ?>
+                <h2>Uploaded Files</h2>
+
+                <span>
+                    <?php echo $totalFiles; ?> files available
+                </span>
+
+            </div>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+
+                        <tr>
+                            <th>File Name</th>
+                            <th>File Size</th>
+                            <th>Upload Date</th>
+                            <th>Actions</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody>
+
+                        <?php foreach ($files as $file): ?>
+
+                            <tr>
+
+                                <td class="file-name">
+                                    📄 <?php echo e($file["original_name"]); ?>
+                                </td>
+
+                                <td>
+                                    <?php echo e(formatSize($file["file_size"])); ?>
+                                </td>
+
+                                <td>
+                                    <?php echo e($file["uploaded_at"]); ?>
+                                </td>
+
+                                <td>
+
+                                    <a
+                                        class="download-btn"
+                                        href="download.php?id=<?php echo (int)$file["id"]; ?>"
+                                    >
+                                        Download
+                                    </a>
+
+                                    <form
+                                        method="POST"
+                                        action="delete.php"
+                                        style="display:inline;"
+                                        onsubmit="return confirm('Are you sure you want to delete this file?');"
+                                    >
+
+                                        <input
+                                            type="hidden"
+                                            name="id"
+                                            value="<?php echo (int)$file["id"]; ?>"
+                                        >
+
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?php echo e($_SESSION["csrf_token"]); ?>"
+                                        >
+
+                                        <button
+                                            type="submit"
+                                            class="delete-btn"
+                                        >
+                                            Delete
+                                        </button>
+
+                                    </form>
+
+                                </td>
+
+                            </tr>
+
+                        <?php endforeach; ?>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    <?php else: ?>
+
+        <div class="empty">
+
+            <div class="empty-icon">📂</div>
+
+            <h3>No Files Found</h3>
+
+            <p>
+                You haven't uploaded any files yet.
+                Upload your first file to get started.
+            </p>
+
+            <a href="upload.php" class="upload-btn">
+                Upload Your First File
+            </a>
+
+        </div>
+
+    <?php endif; ?>
+
+    <div class="footer">
+        Cloud File Backup and Recovery System
+    </div>
 
 </div>
 
@@ -386,4 +541,3 @@ tr:hover {
 <?php
 $stmt->close();
 ?>
-

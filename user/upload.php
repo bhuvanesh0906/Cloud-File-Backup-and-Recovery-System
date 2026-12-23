@@ -41,6 +41,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $mimeType = $finfo->file($file["tmp_name"]);
 
         if ($file["size"] > $maxSize) {
+
             $error = "File size must not exceed 10 MB.";
 
         } elseif (!isset($allowedTypes[$extension]) ||
@@ -104,108 +105,277 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Upload File | Cloud Backup</title>
+<title>Upload File | Cloud Backup System</title>
 
 <style>
-body {
+
+* {
     margin: 0;
-    font-family: Arial, sans-serif;
-    background: #f1f5f9;
-    color: #1e293b;
-}
-
-.container {
-    max-width: 600px;
-    margin: 65px auto;
-    padding: 30px;
-    background: white;
-    border-radius: 14px;
-    box-shadow: 0 4px 18px rgba(0,0,0,.08);
-}
-
-h1 {
-    color: #172554;
-}
-
-input {
-    display: block;
-    width: 100%;
-    margin: 25px 0;
-    padding: 12px;
-    border: 1px solid #cbd5e1;
-    border-radius: 7px;
+    padding: 0;
     box-sizing: border-box;
 }
 
+body {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    color: #1e293b;
+    min-height: 100vh;
+}
+
+.header {
+    background: linear-gradient(135deg, #172554, #2563eb);
+    color: white;
+    padding: 25px 40px;
+}
+
+.header h1 {
+    font-size: 25px;
+    margin-bottom: 7px;
+}
+
+.header p {
+    color: #dbeafe;
+    font-size: 14px;
+}
+
+.main {
+    max-width: 950px;
+    margin: 45px auto;
+    padding: 0 20px;
+}
+
+.upload-card {
+    background: white;
+    padding: 40px;
+    border-radius: 16px;
+    box-shadow: 0 5px 22px rgba(15, 23, 42, 0.07);
+    max-width: 650px;
+    margin: auto;
+}
+
+.upload-icon {
+    width: 75px;
+    height: 75px;
+    background: #dbeafe;
+    color: #2563eb;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 38px;
+    margin-bottom: 22px;
+}
+
+.upload-card h2 {
+    color: #172554;
+    font-size: 25px;
+    margin-bottom: 10px;
+}
+
+.description {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.6;
+    margin-bottom: 30px;
+}
+
+.file-area {
+    background: #f8fafc;
+    border: 2px dashed #93c5fd;
+    border-radius: 12px;
+    padding: 30px 20px;
+    text-align: center;
+    margin-bottom: 22px;
+}
+
+.file-area p {
+    color: #475569;
+    font-size: 14px;
+    margin-bottom: 15px;
+}
+
+input[type="file"] {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: white;
+    color: #334155;
+}
+
+.file-info {
+    background: #eff6ff;
+    padding: 17px;
+    border-radius: 9px;
+    margin-bottom: 22px;
+}
+
+.file-info h3 {
+    color: #1e40af;
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+.file-info p {
+    color: #475569;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
 button {
+    width: 100%;
+    padding: 15px;
     background: #2563eb;
     color: white;
-    padding: 13px 22px;
     border: none;
-    border-radius: 7px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
     cursor: pointer;
+    transition: 0.2s;
+}
+
+button:hover {
+    background: #1d4ed8;
 }
 
 .message {
     background: #dcfce7;
     color: #166534;
-    padding: 12px;
-    margin: 15px 0;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 14px;
 }
 
 .error {
     background: #fee2e2;
-    color: #991b1b;
-    padding: 12px;
-    margin: 15px 0;
+    color: #b91c1c;
+    padding: 14px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 14px;
 }
 
 .back {
     display: inline-block;
-    margin-top: 22px;
+    margin-top: 25px;
     color: #2563eb;
     text-decoration: none;
+    font-weight: bold;
+    font-size: 14px;
 }
+
+.back:hover {
+    text-decoration: underline;
+}
+
+.footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 12px;
+    margin-top: 30px;
+}
+
+@media (max-width: 600px) {
+
+    .header {
+        padding: 22px;
+    }
+
+    .upload-card {
+        padding: 25px 20px;
+    }
+
+    .main {
+        margin-top: 25px;
+    }
+}
+
 </style>
+
 </head>
 
 <body>
 
-<div class="container">
+<div class="header">
 
-<h1>☁ Upload Your File</h1>
+    <h1>☁ Cloud File Backup System</h1>
 
-<p>Upload your files to the Cloud Backup System.</p>
+    <p>Secure File Upload Management</p>
 
-<?php if ($message): ?>
-<div class="message">
-    <?php echo htmlspecialchars($message); ?>
 </div>
-<?php endif; ?>
 
-<?php if ($error): ?>
-<div class="error">
-    <?php echo htmlspecialchars($error); ?>
-</div>
-<?php endif; ?>
+<div class="main">
 
-<form method="POST" enctype="multipart/form-data">
+    <div class="upload-card">
 
-    <label>Select File</label>
+        <div class="upload-icon">↑</div>
 
-    <input type="file" name="file" required>
+        <h2>Upload Your File</h2>
 
-    <p>Allowed: PDF, JPG, PNG, TXT, DOC and DOCX.</p>
-    <p>Maximum file size: 10 MB.</p>
+        <p class="description">
+            Upload your important documents and files
+            to your secure cloud backup storage.
+        </p>
 
-    <button type="submit">Upload File</button>
+        <?php if ($message): ?>
+            <div class="message">
+                ✓ <?php echo htmlspecialchars($message); ?>
+            </div>
+        <?php endif; ?>
 
-</form>
+        <?php if ($error): ?>
+            <div class="error">
+                <?php echo htmlspecialchars($error); ?>
+            </div>
+        <?php endif; ?>
 
-<a class="back" href="../index.php">← Back to Dashboard</a>
+        <form method="POST" enctype="multipart/form-data">
+
+            <div class="file-area">
+
+                <p>Choose a file from your computer</p>
+
+                <input
+                    type="file"
+                    name="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.txt,.doc,.docx"
+                    required
+                >
+
+            </div>
+
+            <div class="file-info">
+
+                <h3>Upload Requirements</h3>
+
+                <p>✓ PDF, JPG, JPEG and PNG</p>
+                <p>✓ TXT, DOC and DOCX</p>
+                <p>✓ Maximum file size: 10 MB</p>
+                <p>✓ Files are stored in your account</p>
+
+            </div>
+
+            <button type="submit">
+                ↑ Upload File
+            </button>
+
+        </form>
+
+        <a class="back" href="../index.php">
+            ← Back to Dashboard
+        </a>
+
+        <div class="footer">
+            Cloud File Backup and Recovery System
+        </div>
+
+    </div>
 
 </div>
 
